@@ -138,10 +138,28 @@ def _parse_ddg(raw, max_items=8):
     return out
 
 
+def _parse_rss(raw, max_items=8):
+    import html as html_lib
+    out = []
+    for block in re.findall(r"<item>(.*?)</item>", raw, re.S)[:max_items]:
+        t = re.search(r"<title>(.*?)</title>", block, re.S)
+        l = re.search(r"<link>(.*?)</link>", block, re.S)
+        d = re.search(r"<description>(.*?)</description>", block, re.S)
+        if not (t and l):
+            continue
+        out.append((
+            html_lib.unescape(l.group(1).strip()),
+            strip_tags(html_lib.unescape(t.group(1))),
+            strip_tags(html_lib.unescape(d.group(1))) if d else "",
+        ))
+    return out
+
+
 def search_web(query, max_items=6):
     q = urllib.parse.quote(query)
     engines = [
-        ("bing-cn", "https://cn.bing.com/search?q=" + q + "&setlang=zh-CN", _parse_bing),
+        ("bing-rss", "https://www.bing.com/search?format=rss&q=" + q, _parse_rss),
+        ("cn-bing-rss", "https://cn.bing.com/search?format=rss&q=" + q, _parse_rss),
         ("bing", "https://www.bing.com/search?q=" + q + "&setlang=zh-CN", _parse_bing),
         ("ddg", "https://html.duckduckgo.com/html/?q=" + q, _parse_ddg),
     ]
