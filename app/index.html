@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#123a5e">
+<meta name="description" content="16 类服务商客户池 · 每日 8 点与 14 点自动补客 · 协同版 PWA">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<title>AI 客源雷达 · 协同版</title>
+<style>
+:root{
+  --bg:#f4f7fb; --card:#ffffff; --ink:#1a1a1a; --sub:#5a6b7d; --line:#dde5ef;
+  --navy:#123a5e; --navy-soft:#e8f0f8; --accent:#b8461f; --accent-soft:#fdeceb;
+  --ok:#1f6b46; --ok-soft:#eaf5ec; --warn:#8a5a00; --warn-soft:#fff6e0;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--navy);text-decoration:none}
+a:hover{text-decoration:underline}
+.wrap{max-width:1180px;margin:0 auto;padding:0 14px 48px}
+header{background:var(--navy);color:#fff;padding:18px 0 22px;box-shadow:0 2px 10px rgba(18,58,94,.18)}
+header .wrap{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:0}
+h1{margin:0;font-size:20px;font-weight:700;letter-spacing:.3px}
+.sub{margin:4px 0 0;font-size:12px;color:#cfe0f0}
+.btn-install{background:#fff;color:var(--navy);border:0;border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn-install:disabled{opacity:.6;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:-12px 0 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;box-shadow:0 1px 3px rgba(18,58,94,.05)}
+.stat .num{font-size:24px;font-weight:700;color:var(--navy);line-height:1.2}
+.stat .lab{font-size:12px;color:var(--sub);margin-top:2px}
+.toolbar{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;outline:none}
+input:focus,select:focus{border-color:var(--navy);box-shadow:0 0 0 2px var(--navy-soft)}
+#q{flex:1 1 220px;min-width:160px}
+.toolbar select{flex:0 1 auto;min-width:110px}
+.btn{background:var(--navy-soft);color:var(--navy);border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.btn:hover{background:#dbe8f6}
+.meta{font-size:12px;color:var(--sub);margin:0 0 12px;display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between}
+.list{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(18,58,94,.05)}
+.card h2{margin:0 0 6px;font-size:16px;font-weight:700;color:var(--navy);word-break:break-word}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.tag{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--navy-soft);color:var(--navy);font-weight:600}
+.tag.p-high{background:var(--accent-soft);color:var(--accent)}
+.tag.p-mid{background:var(--warn-soft);color:var(--warn)}
+.tag.p-low{background:var(--ok-soft);color:var(--ok)}
+.tag.city{background:#f0f3f7;color:var(--sub)}
+.reason{font-size:13px;color:#334154;margin:0 0 10px}
+.fields{display:grid;gap:4px;font-size:13px}
+.row{display:flex;gap:6px;align-items:flex-start;word-break:break-all}
+.row .k{color:var(--sub);min-width:56px;flex:none}
+.src{font-size:11px;color:var(--sub);word-break:break-all;margin-top:8px;border-top:1px dashed var(--line);padding-top:8px}
+.follow{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.follow select,.follow input{font-size:12px;padding:5px 8px}
+.follow input{flex:1 1 110px;min-width:100px}
+.follow .saved{font-size:11px;color:var(--ok);width:100%;display:none}
+.empty{text-align:center;padding:40px 10px;color:var(--sub);background:var(--card);border:1px solid var(--line);border-radius:10px}
+.more{text-align:center;margin-top:16px}
+#moreBtn{background:var(--card);border:1px solid var(--line);color:var(--navy);border-radius:8px;padding:10px 24px;font-weight:600;cursor:pointer}
+footer{text-align:center;font-size:12px;color:var(--sub);margin-top:24px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:8px;font-size:13px;display:none;z-index:99;box-shadow:0 4px 16px rgba(0,0,0,.2)}
+@media(max-width:760px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .list{grid-template-columns:1fr}
+  h1{font-size:17px}
+  .toolbar select{flex:1 1 calc(50% - 4px)}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>AI 客源雷达 · 协同版</h1>
+      <p class="sub">16 类服务商客户池 / 每日 08:00 与 14:00 自动补客</p>
+    </div>
+    <button class="btn-install" id="installBtn" type="button">安装到桌面</button>
+  </div>
+</header>
+<div class="wrap">
+  <div class="stats">
+    <div class="stat"><div class="num" id="sTotal">0</div><div class="lab">客户总数</div></div>
+    <div class="stat"><div class="num" id="sHigh">0</div><div class="lab">高优先级</div></div>
+    <div class="stat"><div class="num" id="sTypes">0</div><div class="lab">覆盖产业类</div></div>
+    <div class="stat"><div class="num" id="sToday">0</div><div class="lab">今日新增</div></div>
+  </div>
+  <div class="toolbar">
+    <input id="q" type="search" placeholder="搜索公司 / 城市 / 匹配理由 / 电话 / 邮箱">
+    <select id="fType"><option value="">全部产业</option></select>
+    <select id="fRegion"><option value="">全部区域</option></select>
+    <select id="fPri"><option value="">全部优先级</option><option>高</option><option>中</option><option>低</option></select>
+    <select id="fStatus"><option value="">全部跟进状态</option></select>
+    <button class="btn" id="csvBtn" type="button">导出 CSV</button>
+  </div>
+  <p class="meta"><span id="builtAt">数据载入中…</span><span id="showCount"></span></p>
+  <div class="list" id="list"></div>
+  <div class="more"><button id="moreBtn" type="button" style="display:none">加载更多</button></div>
+  <footer>客户池由每日定时检索公开信息维护；跟进状态与跟进人仅保存在本机浏览器，不跨设备同步。</footer>
+</div>
+<div id="toast"></div>
+
+<script type="application/json" id="snapshot">[]</script>
+<script type="application/json" id="meta">{}</script>
+<script>
+(function(){
+  var leads = JSON.parse(document.getElementById('snapshot').textContent);
+  var meta = JSON.parse(document.getElementById('meta').textContent);
+  var STATUS = ['待触达','已触达','跟进中','已合作','暂不跟进'];
+  var LS = 'lead-radar-follow-v1';
+  var followMap = {};
+  try{ followMap = JSON.parse(localStorage.getItem(LS) || '{}'); }catch(e){ followMap = {}; }
+  function saveFollow(){ try{ localStorage.setItem(LS, JSON.stringify(followMap)); }catch(e){} }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.style.display='block'; setTimeout(function(){t.style.display='none';},2200); }
+  function todayStr(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+
+  function fillSelect(el, vals){
+    vals.forEach(function(v){
+      if(!v) return;
+      var o=document.createElement('option'); o.value=v; o.textContent=v; el.appendChild(o);
+    });
+  }
+  fillSelect(document.getElementById('fType'), Array.from(new Set(leads.map(function(r){return r['客户类型'];}))).sort());
+  fillSelect(document.getElementById('fRegion'), Array.from(new Set(leads.map(function(r){return r['区域'];}))).sort());
+  var st = Array.from(new Set(leads.map(function(r){return r['跟进状态'];}).concat(STATUS.map(function(s){return s;}))));
+  fillSelect(document.getElementById('fStatus'), st);
+
+  document.getElementById('sTotal').textContent = leads.length;
+  document.getElementById('sHigh').textContent = leads.filter(function(r){return r['优先级']==='高';}).length;
+  document.getElementById('sTypes').textContent = new Set(leads.map(function(r){return r['客户类型'];})).size;
+  document.getElementById('sToday').textContent = leads.filter(function(r){return String(r['收录日期'])===todayStr();}).length;
+  document.getElementById('builtAt').textContent = '客户池更新：' + (meta.built_at || '未知') + ' / 起点：' + (meta.origin || '独立客户池');
+
+  var PAGE = 30, shown = PAGE, filtered = [];
+  function applyFilter(){
+    var q = document.getElementById('q').value.trim().toLowerCase();
+    var ty = document.getElementById('fType').value;
+    var rg = document.getElementById('fRegion').value;
+    var pr = document.getElementById('fPri').value;
+    var fs = document.getElementById('fStatus').value;
+    filtered = leads.filter(function(r){
+      if(ty && r['客户类型']!==ty) return false;
+      if(rg && r['区域']!==rg) return false;
+      if(pr && r['优先级']!==pr) return false;
+      var sv = (followMap[r['公司名称']] || {}).status || r['跟进状态'] || '';
+      if(fs && sv!==fs) return false;
+      if(q){
+        var blob = Object.keys(r).map(function(k){return r[k];}).join(' ').toLowerCase() + ' ' + sv.toLowerCase();
+        if(blob.indexOf(q)<0) return false;
+      }
+      return true;
+    });
+    filtered.sort(function(a,b){ return String(b['收录日期']||'').localeCompare(String(a['收录日期']||'')); });
+    shown = PAGE;
+    render();
+  }
+  function linkList(s){
+    if(!s) return '未公开';
+    return String(s).split(/[；;]/).filter(Boolean).map(function(u){
+      u=u.trim();
+      return /^https?:\/\//i.test(u) ? '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(u)+'</a>' : esc(u);
+    }).join('；');
+  }
+  function cardHtml(r){
+    var name = r['公司名称'] || '未命名';
+    var f = followMap[name] || {};
+    var status = f.status || r['跟进状态'] || '待触达';
+    var pri = r['优先级'] || '';
+    var priCls = pri==='高'?'p-high':(pri==='中'?'p-mid':'p-low');
+    var opts = Array.from(new Set(st.concat([status]))).map(function(s){
+      return '<option value="'+esc(s)+'"'+(s===status?' selected':'')+'>'+esc(s)+'</option>';
+    }).join('');
+    return '<article class="card">'
+      + '<h2>'+esc(name)+'</h2>'
+      + '<div class="tags"><span class="tag">'+esc(r['客户类型']||'')+'</span>'
+      + (pri?'<span class="tag '+priCls+'">优先级 '+esc(pri)+'</span>':'')
+      + '<span class="tag city">'+esc(r['区域']||'')+' / '+esc(r['城市']||'')+'</span>'
+      + '<span class="tag city">'+esc(r['收录日期']||'')+'</span></div>'
+      + '<p class="reason">'+esc(r['匹配理由']||'')+'</p>'
+      + '<div class="fields">'
+      + '<div class="row"><span class="k">电话</span><span>'+(r['电话']?'<a href="tel:'+esc(String(r['电话']).split(/[\/、；]/)[0].trim())+'">'+esc(r['电话'])+'</a>':'未公开')+'</span></div>'
+      + '<div class="row"><span class="k">邮箱</span><span>'+(r['邮箱']?'<a href="mailto:'+esc(String(r['邮箱']).split(/[、；]/)[0].trim())+'">'+esc(r['邮箱'])+'</a>':'未公开')+'</span></div>'
+      + '<div class="row"><span class="k">官网</span><span>'+linkList(r['官网'])+'</span></div>'
+      + '<div class="row"><span class="k">地址</span><span>'+esc(r['地址']||'未公开')+'</span></div>'
+      + '<div class="row"><span class="k">产品线</span><span>'+esc(r['相关产品线']||'')+'</span></div>'
+      + '<div class="row"><span class="k">触达入口</span><span>'+esc(r['建议触达入口']||'')+'</span></div>'
+      + '</div>'
+      + '<div class="src">资料来源：'+linkList(r['资料来源'])+'</div>'
+      + '<div class="follow"><select data-act="status" data-name="'+esc(name)+'">'+opts+'</select>'
+      + '<input data-act="owner" data-name="'+esc(name)+'" type="text" placeholder="跟进人 / 备注" value="'+esc(f.owner||'')+'">'
+      + '<span class="saved" id="sv-'+esc(name)+'">已保存到本机</span></div>'
+      + '</article>';
+  }
+  function render(){
+    var box = document.getElementById('list');
+    var slice = filtered.slice(0, shown);
+    box.innerHTML = slice.length ? slice.map(cardHtml).join('') : '<div class="empty">当前筛选条件下没有客户</div>';
+    document.getElementById('showCount').textContent = '显示 '+slice.length+' / '+filtered.length+' 条';
+    document.getElementById('moreBtn').style.display = (shown < filtered.length) ? 'inline-block' : 'none';
+  }
+  ['q','fType','fRegion','fPri','fStatus'].forEach(function(id){
+    var el=document.getElementById(id);
+    el.addEventListener(id==='q'?'input':'change', applyFilter);
+  });
+  document.getElementById('moreBtn').addEventListener('click', function(){ shown += PAGE; render(); });
+  document.getElementById('list').addEventListener('change', function(e){
+    var t=e.target, n=t.getAttribute('data-name'), a=t.getAttribute('data-act');
+    if(!n||!a) return;
+    if(!followMap[n]) followMap[n]={};
+    followMap[n][a]=t.value; saveFollow();
+    if(a==='status') applyFilter();
+    var s=document.getElementById('sv-'+n);
+    if(s){ s.style.display='inline'; setTimeout(function(){s.style.display='none';},1500); }
+  });
+  document.getElementById('list').addEventListener('input', function(e){
+    var t=e.target;
+    if(t.getAttribute('data-act')!=='owner') return;
+    var n=t.getAttribute('data-name');
+    if(!followMap[n]) followMap[n]={};
+    followMap[n].owner=t.value; saveFollow();
+  });
+  document.getElementById('csvBtn').addEventListener('click', function(){
+    var keys = Object.keys(leads[0]||{});
+    var lines = [keys.join(',')].concat(filtered.map(function(r){
+      return keys.map(function(k){ return '"'+String(r[k]==null?'':r[k]).replace(/"/g,'""')+'"'; }).join(',');
+    }));
+    var blob = new Blob(['\ufeff'+lines.join('\r\n')], {type:'text/csv;charset=utf-8'});
+    var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+    a.download='客源雷达客户池-'+todayStr()+'.csv'; a.click();
+    URL.revokeObjectURL(a.href); toast('已导出 '+filtered.length+' 条 CSV');
+  });
+
+  var deferred = null;
+  var btn = document.getElementById('installBtn');
+  window.addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); deferred=e; btn.disabled=false; btn.textContent='安装到桌面'; });
+  btn.addEventListener('click', function(){
+    if(deferred){ deferred.prompt(); deferred=null; return; }
+    toast('在 Safari 请点「分享 / 添加到主屏幕」，Chrome 请点菜单「安装应用」');
+  });
+  if(window.matchMedia('(display-mode: standalone)').matches){ btn.style.display='none'; }
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('./sw.js').then(function(reg){
+      reg.addEventListener('updatefound', function(){
+        var nw=reg.installing;
+        if(nw) nw.addEventListener('statechange', function(){
+          if(nw.state==='installed' && navigator.serviceWorker.controller) toast('发现新版本客户池，刷新即可更新');
+        });
+      });
+    }).catch(function(){});
+  }
+  applyFilter();
+})();
+</script>
+</body>
+</html>
