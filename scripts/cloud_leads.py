@@ -19,6 +19,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DATA = ROOT / "data" / "leads.json"
 RUNS = ROOT / "data" / "runs.log.jsonl"
+SEEDS = ROOT / "data" / "seed_sites.json"
 TPL = ROOT / "scripts" / "build.py"
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/120.0 Safari/537.36")
@@ -37,6 +38,19 @@ BAD_DOMAINS = (
     "163.com", "qq.com", "bing.com", "google.com", "doubao.link", "qcc.com", "tianyancha.com",
     "aiqicha.baidu.com", "job.", "zhaopin.com", "liepin.com", "58.com", "ganji.com",
     "hanyuguoxue.com", "haiwainet.cn", "thepaper.cn", "ifeng.com", "cctv.com",
+    "wiktionary.org", "cambridge.org", "iciba.com", "zdic.net", "hgcha.com", "youdao.com",
+    "trip.com", "jtb.co.jp", "his-j.com", "arukikata.co.jp", "obunsha.co.jp", "minkou.jp",
+    "benesse.ne.jp", "keinet.ne.jp", "cybo.com", "icourse163.org", "un.org", "toutiao.com",
+    "36kr.com", "eastmoney.com", "shanghairanking.cn", "gaokao.cn", "eol.cn", "hao86.com",
+    "qianzhan.com", "guanlixi.com", "stdaily.com", "mydrivers.com", "ithome.com",
+    "51credit.com", "myzaker.com", "qg.net", "kuaidaili.com", "mayihttp.com", "shifter.io",
+    "ztupic.com", "tizi.tools", "acfic.org.cn", "dictionary.", "news.", "www1.ccb.com",
+)
+BAD_TLDS = (".jp", ".kr", ".uk", ".de", ".fr", ".ru", ".io", ".ai", ".tv", ".me", ".edu", ".gov")
+ORG_SUFFIXES = (
+    "有限公司", "股份有限公司", "集团", "协会", "商会", "事务所", "中心", "研究院",
+    "孵化器", "园区", "平台", "机构", "信托", "银行", "保险", "财税", "人力",
+    "留学", "移民", "教育", "咨询", "服务", "资本", "财富", "科技", "产业园",
 )
 
 SEARCH_QUERIES = {
@@ -57,7 +71,9 @@ SEARCH_QUERIES = {
     "银行客户经理": ["银行 公司业务 客户经理 官网", "银行 对公业务 联系方式"],
     "金融贷款公司": ["小额贷款 有限公司 官网 电话", "融资担保 公司 官网 联系"],
 }
-PHONE_RE = re.compile(r"(?:4000?[- ]?\d{3}[- ]?\d{4}|0\d{2,3}[- ]?\d{7,8})")
+PHONE_RE = re.compile(
+    r"(?:4000?[- ]?\d{3}[- ]?\d{4}|800[- ]?\d{3}[- ]?\d{4}|0\d{2,3}[- ]?\d{3,4}[- ]?\d{4}|0\d{2,3}[- ]?\d{7,8})"
+)
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 MOBILE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
 TEL_EXCLUDE = ("营业执照", "备案号", " ICP ", "传真", "邮编")
@@ -93,10 +109,13 @@ def fetch(url, timeout=12, max_bytes=180000):
 
 
 def strip_tags(s):
+    """保留块级换行，供逐行提取电话、邮箱与地址；此前压成单行会导致提取全失效。"""
     s = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"</?(p|div|li|tr|br|h[1-6]|dt|dd|section|article|td|th)[^>]*>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", " ", s)
     s = re.sub(r"&nbsp;|&#160;", " ", s)
-    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r"[ \t\r\f\v]+", " ", s)
+    s = re.sub(r"\n\s*\n+", "\n", s)
     return s.strip()
 
 
@@ -111,6 +130,20 @@ def domain_of(url):
         return h[4:] if h.startswith("www.") else h
     except Exception:
         return ""
+
+
+def zh_ratio(s):
+    s = str(s or "")
+    if not s:
+        return 0.0
+    return sum(1 for ch in s if "\u4e00" <= ch <= "\u9fff") / len(s)
+
+
+def is_cn_org_domain(d):
+    """域名层面先挡掉外国站、词典工具站与明显非机构站。"""
+    if not d or any(b in d for b in BAD_DOMAINS) or d.endswith(BAD_TLDS):
+        return False
+    return zh_ratio(d) == 0.0 or "xn--" in d
 
 
 def existing_keys(leads):
@@ -266,19 +299,20 @@ def llm_judge(title, text, industry):
 
 
 def strict_rule_judge(title, text, industry):
-    """Models 不可用时的严格规则闸门：必须完整产业词 + 机构特征 + 真实联系方式。"""
+    """Models 不可用时的严格规则闸门：中文机构实体 + 完整产业词 + 真实对公联系方式。"""
+    if zh_ratio(title) < 0.3:
+        return False
     words = [industry] + SYNONYMS.get(industry, [])
     if not any(w in title for w in words):
         return False
     if not any(w in text[:4000] for w in words):
         return False
     if any(b in title for b in ("什么是", "在线阅读", "字典", "百科", "排行榜", "怎么", "如何",
-                                "新闻", "招聘", "小说", "汽车之家", "知乎", "贴吧", "问答")):
+                                "新闻", "招聘", "小说", "汽车之家", "知乎", "贴吧", "问答",
+                                "翻译", "组词", "意思", "拼音", "读音", "旅游", "攻略", "排名",
+                                "解析", "指南", "推荐", "十大", "下载", "官网入口")):
         return False
-    org_marks = ("有限公司", "集团", "协会", "中心", "事务所", "研究院", "办公室", "平台",
-                 "园区", "孵化器", "机构", "服务", "科技", "咨询", "教育", "资本", "财富",
-                 "信托", "银行", "保险", "财税", "人力", "留学", "移民", "商会")
-    if not any(m in title for m in org_marks):
+    if not any(m in title for m in ORG_SUFFIXES):
         return False
     phone, email = extract_contacts(text)
     return bool(phone or email)
@@ -293,8 +327,22 @@ def extract_contacts(text):
             continue
         for m in PHONE_RE.finditer(line):
             p = m.group(0).strip()
-            if p not in phones and not re.fullmatch(r"1[3-9]\d{9}", p):
-                phones.append(p)
+            digits = re.sub(r"\D", "", p)
+            if p in phones or re.fullmatch(r"1[3-9]\d{9}", p):
+                continue
+            # 挡掉连续重复数字与备案号/许可证号：按区号位数严格校验总长
+            if re.search(r"(\d)\1{5,}", digits):
+                continue
+            if digits.startswith(("400", "800")):
+                if len(digits) != 10:
+                    continue
+            elif digits.startswith("0"):
+                area = 3 if digits.startswith(("010", "02")) else 4
+                if area + 7 != len(digits) and area + 8 != len(digits):
+                    continue
+            else:
+                continue
+            phones.append(p)
         for m in EMAIL_RE.finditer(line):
             e = m.group(0).strip().lower()
             if e.endswith((".png", ".jpg", ".gif", ".webp", ".js", ".css")):
@@ -346,11 +394,11 @@ def clean_title_name(title):
     return name[:40]
 
 
-def verify_page(url, title, industry):
+def verify_page(url, title, industry, trust_title=False):
     if not url.startswith("http"):
         return None
     d = domain_of(url)
-    if not d or any(b in d for b in BAD_DOMAINS):
+    if not is_cn_org_domain(d):
         return None
     try:
         html, final_url = fetch(url, timeout=10)
@@ -364,6 +412,8 @@ def verify_page(url, title, industry):
     probe = title + " " + text[:3000]
     if not any(w in probe for w in words):
         return None
+    if not trust_title and (zh_ratio(title) < 0.3 or not any(m in title for m in ORG_SUFFIXES)):
+        return None
     # LLM 判定优先；服务不可用时走严格规则闸门，判定不通过一律拒绝
     info = llm_judge(title, text, industry)
     if info is None:
@@ -375,6 +425,12 @@ def verify_page(url, title, industry):
     name = str(info.get("name") or clean_title_name(title)).strip()
     if len(name) < 4 or any(bad in name for bad in ("什么是", "在线阅读", "字典", "百科", "首页", "官网")):
         return None
+    if not trust_title:
+        # 搜索通道只接受真实机构名，拒绝网页标题/门户名
+        if any(b in name for b in ("网站", "首页", "门户", "欢迎访问", "总行")):
+            return None
+        if not any(m in name for m in ORG_SUFFIXES):
+            return None
     phone, email = extract_contacts(text)
     source_url = final_url
     if not phone and not email:
@@ -459,9 +515,39 @@ def main():
     added = []
     seen_urls = set()
 
+    # 通道 A：已核验官网种子池，保证每档稳定产出真实机构（不依赖搜索引擎排名）
+    seeds = []
+    if SEEDS.exists():
+        try:
+            seeds = json.loads(SEEDS.read_text(encoding="utf-8"))
+        except Exception:
+            seeds = []
+    for s in seeds:
+        if len(added) >= args.limit:
+            break
+        ind = s.get("客户类型")
+        url = str(s.get("官网") or "").strip()
+        sname = str(s.get("公司名称") or "").strip()
+        if ind not in targets or not url or not sname:
+            continue
+        if norm_name(sname) in names or domain_of(url) in domains:
+            continue
+        rec = verify_page(url, sname, ind, trust_title=True)
+        if not rec:
+            continue
+        if norm_name(rec["公司名称"]) in names or domain_of(rec["官网"]) in domains:
+            continue
+        names.add(norm_name(rec["公司名称"]))
+        domains.add(domain_of(rec["官网"]))
+        added.append(rec)
+        print(f"  + [seed] {rec['公司名称']} | {rec['客户类型']} | {rec['电话'] or '-'} | {rec['邮箱'] or '-'}")
+
+    # 通道 B：公开搜索发现新官网（银行客户经理需具体支行/经理，跳过总行门户页）
     for ind in targets:
         if len(added) >= args.limit:
             break
+        if ind == "银行客户经理":
+            continue
         queries = SEARCH_QUERIES.get(ind, [f"{ind} 官网 电话"])
         for q in queries:
             if len(added) >= args.limit:
@@ -475,9 +561,9 @@ def main():
                 if len(added) >= args.limit:
                     break
                 d = domain_of(url)
-                if not d or d in domains or d in seen_urls or any(b in d for b in BAD_DOMAINS):
+                if not is_cn_org_domain(d) or d in domains or d in seen_urls:
                     continue
-                if not any("\u4e00" <= ch <= "\u9fff" for ch in (title + snippet)):
+                if zh_ratio(title) < 0.3:
                     continue
                 seen_urls.add(d)
                 print(f"  [cand] {ind} | {title[:36]} | {d}")
