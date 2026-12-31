@@ -1,0 +1,42 @@
+name: AI 客源雷达 · 云端自动补客（北京时间 08:00 / 14:00 · 免开机）
+
+# 完全在 GitHub Actions 云端运行，不依赖本机开机：
+# GitHub Models 免费额度做机构归属判定 + 公开网页核验 -> 客户池 -> 重建 PWA -> 推送发布。
+on:
+  schedule:
+    - cron: '0 0 * * *'   # 北京时间 08:00（UTC 00:00）
+    - cron: '0 6 * * *'   # 北京时间 14:00（UTC 06:00）
+  workflow_dispatch:
+    inputs:
+      run:
+        description: '档位：1=08:00档，2=14:00档；留空按当前北京时间判定'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+  models: read
+
+concurrency:
+  group: lead-radar-cloud-leads
+  cancel-in-progress: false
+
+jobs:
+  leads:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: 自动检索、核验、入库并发布
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ARG: ${{ github.event.inputs.run }}
+        run: |
+          if [ -n "$RUN_ARG" ]; then
+            python3 scripts/cloud_leads.py --run "$RUN_ARG" --limit 12
+          else
+            python3 scripts/cloud_leads.py --limit 12
+          fi
