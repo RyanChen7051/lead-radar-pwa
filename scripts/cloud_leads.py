@@ -33,10 +33,30 @@ INDUSTRIES = [
 BAD_DOMAINS = (
     "baidu.com", "baike.", "zhihu.com", "douban.com", "xiaohongshu.com", "csdn.net",
     "weibo.com", "bilibili.com", "douyin.com", "youtube.com", "github.com", "wikipedia.org",
-    "gov.cn", "people.com.cn", "xinhuanet.com", "chinanews.com", "sina.com.cn", "sohu.com",
+    "gov.cn", "edu.cn", "people.com.cn", "xinhuanet.com", "chinanews.com", "sina.com.cn", "sohu.com",
     "163.com", "qq.com", "bing.com", "google.com", "doubao.link", "qcc.com", "tianyancha.com",
     "aiqicha.baidu.com", "job.", "zhaopin.com", "liepin.com", "58.com", "ganji.com",
+    "hanyuguoxue.com", "haiwainet.cn", "thepaper.cn", "ifeng.com", "cctv.com",
 )
+
+SEARCH_QUERIES = {
+    "家办公司": ["家族办公室 公司 官网 电话", "家族办公室 服务 机构 联系"],
+    "财税公司": ["代理记账 公司 官网 电话", "财税服务 有限公司 官网"],
+    "出海注册公司": ["海外公司注册 代办 官网 电话", "离岸公司注册 机构 官网"],
+    "创业园区（孵化器）": ["创业孵化器 官网 联系电话", "众创空间 官网 电话"],
+    "保险经纪公司": ["保险经纪 有限公司 官网 电话", "保险经纪 公司 联系我们"],
+    "移民公司": ["投资移民 中介 官网 电话", "移民咨询 有限公司 官网"],
+    "留学公司": ["留学中介 机构 官网 电话", "留学咨询 有限公司 官网"],
+    "人力资源平台": ["人力资源服务 有限公司 官网 电话", "人力资源公司 联系我们"],
+    "升学服务平台": ["升学规划 机构 官网 电话", "高考志愿填报 公司 官网"],
+    "金融信托公司": ["家族信托 信托公司 官网 电话", "信托 有限公司 联系我们"],
+    "商业协会": ["商会 官网 联系电话", "商业协会 联系我们 官网"],
+    "行业协会": ["行业协会 官网 联系电话", "协会 会员服务 官网 电话"],
+    "出海服务圈": ["出海服务 公司 官网 电话", "跨境出海服务 有限公司 官网"],
+    "高校招商办": ["大学科技园 招商 官网 电话", "高校 产业园 招商 联系方式"],
+    "银行客户经理": ["银行 公司业务 客户经理 官网", "银行 对公业务 联系方式"],
+    "金融贷款公司": ["小额贷款 有限公司 官网 电话", "融资担保 公司 官网 联系"],
+}
 PHONE_RE = re.compile(r"(?:4000?[- ]?\d{3}[- ]?\d{4}|0\d{2,3}[- ]?\d{7,8})")
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 MOBILE_RE = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
@@ -356,6 +376,23 @@ def verify_page(url, title, industry):
     if len(name) < 4 or any(bad in name for bad in ("什么是", "在线阅读", "字典", "百科", "首页", "官网")):
         return None
     phone, email = extract_contacts(text)
+    source_url = final_url
+    if not phone and not email:
+        parsed = urllib.parse.urlparse(final_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        for path in ("/contact.html", "/contact", "/contactus.html", "/about.html"):
+            c_url = origin + path
+            try:
+                c_html, _ = fetch(c_url, timeout=7, max_bytes=80000)
+                c_text = strip_tags(c_html)
+                p2, e2 = extract_contacts(c_text)
+                if p2 or e2:
+                    phone, email = p2, e2
+                    text = text + "\n" + c_text
+                    source_url = final_url + "；" + c_url
+                    break
+            except Exception:
+                continue
     # 二次硬闸：任何字段不得凭空写入，来源必须是实际抓到的网址
     if phone and not any(re.sub(r"[- ]", "", x) in re.sub(r"[- ]", "", text) for x in phone.split(" / ")):
         phone = ""
@@ -383,7 +420,7 @@ def verify_page(url, title, industry):
         "相关产品线": (info or {}).get("products") or industry + "服务",
         "匹配理由": (info or {}).get("reason") or "官网公开信息可核实，属" + industry + "类服务商",
         "建议触达入口": (info or {}).get("entry") or (phone or email or final_url),
-        "资料来源": final_url,
+        "资料来源": source_url,
         "跟进状态": "待触达",
         "收录日期": bj_now().strftime("%Y-%m-%d"),
     }
@@ -425,8 +462,7 @@ def main():
     for ind in targets:
         if len(added) >= args.limit:
             break
-        kw = SYNONYMS.get(ind, [ind])[0]
-        queries = [f'"{kw}" 官网 联系电话', f'"{kw}" 有限公司 商务邮箱']
+        queries = SEARCH_QUERIES.get(ind, [f"{ind} 官网 电话"])
         for q in queries:
             if len(added) >= args.limit:
                 break
@@ -444,6 +480,7 @@ def main():
                 if not any("\u4e00" <= ch <= "\u9fff" for ch in (title + snippet)):
                     continue
                 seen_urls.add(d)
+                print(f"  [cand] {ind} | {title[:36]} | {d}")
                 rec = verify_page(url, title, ind)
                 if not rec:
                     continue
