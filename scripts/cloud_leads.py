@@ -106,11 +106,9 @@ def existing_keys(leads):
     return names, domains
 
 
-def search_bing(query, max_items=8):
-    url = "https://www.bing.com/search?q=" + urllib.parse.quote(query) + "&setlang=zh-CN"
-    html, _ = fetch(url, timeout=12)
+def _parse_bing(raw, max_items=8):
     out = []
-    for item in re.findall(r'<li class="b_algo".*?</li>', html, re.S)[:max_items]:
+    for item in re.findall(r'<li class="b_algo".*?</li>', raw, re.S)[:max_items]:
         m = re.search(r'<h2[^>]*>.*?<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', item, re.S)
         if not m:
             continue
@@ -120,6 +118,44 @@ def search_bing(query, max_items=8):
         snippet = strip_tags(p.group(1)) if p else ""
         out.append((link, title, snippet))
     return out
+
+
+def _parse_ddg(raw, max_items=8):
+    import html as html_lib
+    out = []
+    for m in re.finditer(r'class="result__a"\s+href="([^"]+)"[^>]*>(.*?)</a>', raw, re.S):
+        href = html_lib.unescape(m.group(1))
+        if "uddg=" in href:
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(href).query)
+            href = urllib.parse.unquote(qs.get("uddg", [href])[0])
+        title = strip_tags(m.group(2))
+        tail = raw[m.end():m.end() + 1500]
+        sm = re.search(r'class="result__snippet"[^>]*>(.*?)</a>', tail, re.S)
+        snippet = strip_tags(sm.group(1)) if sm else ""
+        out.append((href, title, snippet))
+        if len(out) >= max_items:
+            break
+    return out
+
+
+def search_web(query, max_items=6):
+    q = urllib.parse.quote(query)
+    engines = [
+        ("bing-cn", "https://cn.bing.com/search?q=" + q + "&setlang=zh-CN", _parse_bing),
+        ("bing", "https://www.bing.com/search?q=" + q + "&setlang=zh-CN", _parse_bing),
+        ("ddg", "https://html.duckduckgo.com/html/?q=" + q, _parse_ddg),
+    ]
+    for name, url, parser in engines:
+        try:
+            raw, _ = fetch(url, timeout=12)
+            res = parser(raw)[:max_items]
+            if res:
+                return res
+            t = re.search(r"<title[^>]*>(.*?)</title>", raw, re.S | re.I)
+            print(f"  [search empty] {name} {query[:16]} len={len(raw)} title={strip_tags(t.group(1))[:50] if t else '-'}")
+        except Exception as e:
+            print(f"  [search fail] {name}: {str(e)[:80]}")
+    return []
 
 
 SYNONYMS = {
@@ -377,7 +413,7 @@ def main():
             if len(added) >= args.limit:
                 break
             try:
-                results = search_bing(q, max_items=6)
+                results = search_web(q, max_items=6)
             except Exception as e:
                 print(f"  [search fail] {q}: {str(e)[:80]}")
                 continue
